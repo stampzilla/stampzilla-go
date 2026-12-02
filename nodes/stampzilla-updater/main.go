@@ -1,3 +1,7 @@
+// Command stampzilla-updater is not used by any installation. It is kept
+// because automatic updates may be revisited, but it needs no compatibility
+// consideration: the only consumer of the release binaries is the stampzilla
+// CLI (install, self-update).
 package main
 
 import (
