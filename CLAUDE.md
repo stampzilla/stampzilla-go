@@ -24,5 +24,5 @@ Home automation in Go and React. It's made of standalone programs called nodes (
 
 ## Workflow
 
-- Changes go through PRs from `feature/...` or `bugfix/...` branches into `master`. Edits that only touch CLAUDE.md go straight to `master`.
+- Every change goes through a PR from a `feature/...` or `bugfix/...` branch into `master`. A ruleset on `master` requires the `test` check, so pushing directly is rejected.
 - Commit subjects are short and imperative (e.g. `Support node@version in stampzilla install and update`), with a body that explains why.
