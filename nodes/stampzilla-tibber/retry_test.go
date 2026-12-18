@@ -6,6 +6,7 @@ import (
 	"net/http"
 	"net/http/httptest"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -64,4 +65,27 @@ func (rt rewriteTransport) RoundTrip(r *http.Request) (*http.Response, error) {
 	r.URL.Scheme = "http"
 	r.URL.Host = strings.TrimPrefix(rt.target, "http://")
 	return http.DefaultTransport.RoundTrip(r)
+}
+
+func TestReconnectWSRetriesWhenRealTimeDisabled(t *testing.T) {
+	var calls atomic.Int32
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if calls.Add(1) == 1 {
+			w.Write([]byte(`{"data":{"viewer":{"websocketSubscriptionUrl":"wss://x","home":{"features":{"realTimeConsumptionEnabled":false}}}}}`))
+			return
+		}
+		w.Write([]byte(`{"data":{"viewer":{"home":null}}}`))
+	}))
+	defer srv.Close()
+	oldClient, oldDelay := httpClient, realTimeRetryDelay
+	httpClient = &http.Client{Transport: rewriteTransport{srv.URL}}
+	realTimeRetryDelay = 10 * time.Millisecond
+	defer func() { httpClient, realTimeRetryDelay = oldClient, oldDelay }()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 500*time.Millisecond)
+	defer cancel()
+	err := reconnectWS(ctx, "token", "home", func(*DataPayload) {})
+
+	assert.ErrorIs(t, err, context.DeadlineExceeded)
+	assert.GreaterOrEqual(t, calls.Load(), int32(2), "should ask the API again after realtime was reported disabled")
 }
