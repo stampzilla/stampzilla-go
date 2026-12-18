@@ -183,11 +183,18 @@ func getWsURL(ctx context.Context, token, homeID string) (string, error) {
 
 type updateStateFunc func(data *DataPayload)
 
-// reconnectWS keeps the websocket connection alive. The websocket URL is fetched
-// on every attempt so a failing API lookup (DNS/network down at startup etc)
-// does not permanently disable the live measurements.
+// realTimeRetryDelay is how long to wait before asking the API again when it
+// says real time consumption is not enabled for the home.
+var realTimeRetryDelay = 10 * time.Minute
+
+// reconnectWS keeps the websocket connection alive until ctx is done. The
+// websocket URL is fetched on every attempt so a failing API lookup (DNS/network
+// down at startup etc) does not permanently disable the live measurements.
+// The API has been seen to briefly report realTimeConsumptionEnabled false for
+// a home that has it, so that is retried too, only less often.
 func reconnectWS(ctx context.Context, token, homeID string, cb updateStateFunc) error {
 	i := 0
+	notEnabled := false
 	for {
 		if ctx.Err() != nil {
 			return ctx.Err()
@@ -195,7 +202,20 @@ func reconnectWS(ctx context.Context, token, homeID string, cb updateStateFunc) 
 		connectTime := time.Now()
 		u, err := getWsURL(ctx, token, homeID)
 		if errors.Is(err, errRealTimeNotEnabled) {
-			return err
+			if !notEnabled {
+				logrus.Warnf("will not start websocket connection to tibber: %s, checking again every %s", err, realTimeRetryDelay)
+				notEnabled = true
+			}
+			select {
+			case <-ctx.Done():
+				return ctx.Err()
+			case <-time.After(realTimeRetryDelay):
+			}
+			continue
+		}
+		if notEnabled && err == nil {
+			logrus.Info("tibber reports real time consumption enabled again")
+			notEnabled = false
 		}
 		if err == nil {
 			err = connectWS(ctx, u, token, homeID, cb)

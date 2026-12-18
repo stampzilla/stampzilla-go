@@ -58,7 +58,7 @@ func start() {
 			})
 		})
 		if err != nil && !errors.Is(err, context.Canceled) {
-			logrus.Warn("will not start websocket connection to tibber: ", err)
+			logrus.Error("tibber websocket stopped: ", err)
 		}
 	}()
 
