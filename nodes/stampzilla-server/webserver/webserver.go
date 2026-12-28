@@ -5,6 +5,7 @@ import (
 	"crypto/tls"
 	"fmt"
 	"io"
+	"maps"
 	"net/http"
 	"os"
 	"path"
@@ -183,7 +184,7 @@ func (ws *Webserver) handleConnect(requireAuth bool) func(s *melody.Session) {
 		ws.Store.AddOrUpdateConnection(id.(string), &models.Connection{
 			Type:       proto.(string),
 			RemoteAddr: s.Request.RemoteAddr,
-			Attributes: s.Keys,
+			Attributes: maps.Clone(s.Keys), // the session changes its map while others read this
 			Session:    s,
 		})
 
