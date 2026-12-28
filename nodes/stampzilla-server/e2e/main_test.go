@@ -253,3 +253,39 @@ func TestSecureUnknownRequest(t *testing.T) {
 		return atomic.LoadUint64(&cnt) > 0
 	})
 }
+
+// TestConnectionsWhileSessionChanges encodes the connections, like when they are sent to the UI,
+// while a session is being changed, like when a client subscribes.
+func TestConnectionsWhileSessionChanges(t *testing.T) {
+	main, node, cleanup := SetupWebsocketTest(t)
+	defer cleanup()
+	AcceptCertificateRequest(t, main)
+	assert.NoError(t, node.Connect())
+
+	WaitFor(t, 1*time.Second, "node should be connected", func() bool {
+		return main.Store.Connection(node.UUID) != nil
+	})
+	session := main.Store.Connection(node.UUID).Session
+
+	done := make(chan struct{})
+	go func() {
+		defer close(done)
+		for i := 0; i < 20000; i++ {
+			session.Set("subscriptions", []string{"devices"})
+		}
+	}()
+	for running := true; running; {
+		select {
+		case <-done:
+			running = false
+		default:
+		}
+		_, err := json.Marshal(main.Store.GetConnections())
+		assert.NoError(t, err)
+	}
+
+	b, err := json.Marshal(main.Store.GetConnections())
+	assert.NoError(t, err)
+	assert.Contains(t, string(b), `"subscriptions":["devices"]`)
+	assert.Contains(t, string(b), `"identity":"`+node.UUID+`"`)
+}
