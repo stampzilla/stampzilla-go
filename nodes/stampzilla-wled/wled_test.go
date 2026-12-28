@@ -1,7 +1,10 @@
 package main
 
 import (
+	"reflect"
 	"testing"
+
+	"github.com/stampzilla/stampzilla-go/v2/nodes/stampzilla-server/models/devices"
 )
 
 func TestBriFromFloat(t *testing.T) {
@@ -94,5 +97,57 @@ func TestParseWLEDState(t *testing.T) {
 	_, err = parseWLEDState([]byte(`not json`))
 	if err == nil {
 		t.Error("parseWLEDState(invalid): expected error, got nil")
+	}
+}
+
+func TestParseWLEDStatePreset(t *testing.T) {
+	state, err := parseWLEDState([]byte(`{"state":{"on":true,"bri":127,"ps":3}}`))
+	if err != nil {
+		t.Fatalf("parseWLEDState: %s", err)
+	}
+	if state["preset"] != 3.0 {
+		t.Errorf("state[preset] = %v, want 3", state["preset"])
+	}
+
+	state, err = parseWLEDState([]byte(`{"state":{"on":true,"bri":127}}`))
+	if err != nil {
+		t.Fatalf("parseWLEDState: %s", err)
+	}
+	if v, ok := state["preset"]; ok {
+		t.Errorf("state[preset] = %v, want it missing", v)
+	}
+}
+
+func TestBuildPayload(t *testing.T) {
+	tests := []struct {
+		state devices.State
+		want  map[string]any // nil for an error
+	}{
+		{devices.State{"on": false}, map[string]any{"on": false}},
+		{devices.State{"on": true, "brightness": 1.0}, map[string]any{"on": true, "bri": 255}},
+		{devices.State{"preset": 3.0}, map[string]any{"ps": 3, "on": true}},
+		{devices.State{"preset": "3"}, map[string]any{"ps": 3, "on": true}},
+		{devices.State{"preset": "1~5~"}, map[string]any{"ps": "1~5~", "on": true}},
+		{devices.State{"preset": "1~5~-"}, map[string]any{"ps": "1~5~-", "on": true}},
+		{devices.State{"preset": "1~5r"}, map[string]any{"ps": "1~5r", "on": true}},
+		{devices.State{"preset": "1~5"}, nil},
+		{devices.State{"preset": ""}, nil},
+		{devices.State{"preset": 0.0}, nil},
+		{devices.State{"preset": 3.0, "on": false}, map[string]any{"ps": 3, "on": true}},
+		{devices.State{"preset": -1.0, "on": false}, map[string]any{"on": false}},
+		{devices.State{"preset": -1.0}, map[string]any{}},
+		{devices.State{"preset": 1.5}, nil},
+		{devices.State{"preset": 251.0}, nil},
+		{devices.State{"preset": true}, nil},
+	}
+	for _, tt := range tests {
+		got, err := buildPayload(tt.state)
+		if (err != nil) != (tt.want == nil) {
+			t.Errorf("buildPayload(%v) error = %v", tt.state, err)
+			continue
+		}
+		if tt.want != nil && !reflect.DeepEqual(got, tt.want) {
+			t.Errorf("buildPayload(%v) = %v, want %v", tt.state, got, tt.want)
+		}
 	}
 }

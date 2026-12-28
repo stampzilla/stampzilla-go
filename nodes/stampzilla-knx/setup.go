@@ -67,3 +67,21 @@ func setupSensor(node *node.Node, tunnel *tunnel, sensor sensor) {
 		tunnel.AddLink(sensor.DewPoint, "dewpoint", "dewPoint", dev)
 	}
 }
+
+func setupButton(node *node.Node, tunnel *tunnel, button button) {
+	dev := &devices.Device{
+		Name:   button.ID,
+		Type:   "button",
+		ID:     devices.ID{ID: "button." + button.ID},
+		Online: tunnel.Connected(),
+		State: devices.State{
+			"pressedOn":  false,
+			"pressedOff": false,
+		},
+	}
+	node.AddOrUpdate(dev)
+
+	if button.Address != "" {
+		tunnel.AddButton(button.Address, dev.ID.ID)
+	}
+}

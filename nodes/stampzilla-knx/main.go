@@ -68,6 +68,7 @@ func main() {
 		return
 	}
 
+	go tunnel.presses.Run(ctx)
 	tunnel.Start(ctx)
 
 	logrus.SetFormatter(&logrus.TextFormatter{
@@ -97,6 +98,10 @@ func updatedConfig(node *node.Node, tunnel *tunnel, config *config) func(data js
 
 		for _, sensor := range config.Sensors {
 			setupSensor(node, tunnel, sensor)
+		}
+
+		for _, button := range config.Buttons {
+			setupButton(node, tunnel, button)
 		}
 
 		return nil
