@@ -11,6 +11,9 @@ import (
 	"github.com/stampzilla/stampzilla-go/v2/nodes/stampzilla-server/models/devices"
 )
 
+// noPreset is what WLED reports when no preset is selected, or the state was changed since.
+const noPreset = -1
+
 // maxPreset is the highest preset ID in WLED.
 const maxPreset = 250
 
@@ -104,11 +107,18 @@ func parsePreset(v any) (any, error) {
 	return nil, fmt.Errorf("wled: invalid preset %v", v)
 }
 
-// buildPayload converts a requested state to a WLED state object. A preset also turns the light
-// on, since a preset can be saved in WLED without on and brightness.
+// buildPayload converts a requested state to a WLED state object. A preset always turns the light
+// on, also when on is false in the same request: most presets do so by themselves, but one can be
+// saved in WLED without on and brightness. noPreset, which a recorded scene can contain, is ignored.
 func buildPayload(state devices.State) (map[string]any, error) {
 	payload := map[string]any{}
-	if v, ok := state["preset"]; ok {
+	state.Bool("on", func(on bool) {
+		payload["on"] = on
+	})
+	state.Float("brightness", func(b float64) {
+		payload["bri"] = briFromFloat(b)
+	})
+	if v, ok := state["preset"]; ok && v != float64(noPreset) {
 		ps, err := parsePreset(v)
 		if err != nil {
 			return nil, err
@@ -116,11 +126,18 @@ func buildPayload(state devices.State) (map[string]any, error) {
 		payload["ps"] = ps
 		payload["on"] = true
 	}
-	state.Bool("on", func(on bool) {
-		payload["on"] = on
-	})
-	state.Float("brightness", func(b float64) {
-		payload["bri"] = briFromFloat(b)
-	})
 	return payload, nil
+}
+
+// sentState is the state to store when payload has been sent for the requested state, until WLED
+// reports its own. The node drops a request for a value that is already stored, so what was sent
+// has to be stored right away. The preset is cleared instead: any change deselects it in WLED, and
+// neither a stored "1~5~" nor the previous preset may cause the next request for it to be dropped.
+func sentState(state devices.State, payload map[string]any) devices.State {
+	sent := state.Clone()
+	sent["preset"] = float64(noPreset)
+	if on, ok := payload["on"]; ok {
+		sent["on"] = on
+	}
+	return sent
 }

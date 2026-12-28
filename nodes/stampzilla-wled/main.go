@@ -112,18 +112,12 @@ func start() (*node.Node, *wledConn) {
 			return err
 		}
 		if len(payload) == 0 {
-			return nil
+			return node.ErrSkipSync
 		}
 		if err := w.send(baseCtx, payload); err != nil {
 			return err
 		}
-		if _, ok := payload["ps"]; !ok {
-			return nil
-		}
-		// WLED reports which preset it selected. Storing the requested "1~5~" instead would make
-		// the node drop the next identical request as no change. Store on right away, so that a
-		// request to turn off before WLED has reported is not dropped for the same reason.
-		n.UpdateState(deviceID, devices.State{"on": payload["on"]})
+		n.UpdateState(deviceID, sentState(state, payload))
 		return node.ErrSkipSync
 	})
 

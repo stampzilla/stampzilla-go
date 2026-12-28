@@ -8,7 +8,7 @@ on | bool |
 brightness | float 0-1 |
 preset | int 1-250 or string | The selected preset, -1 when none is
 
-Set `preset` in a scene to select a preset saved in WLED. An effect is selected by saving it as a preset. The light is turned on too. It can also be a range, with WLED's own syntax:
+Set `preset` in a scene to select a preset saved in WLED. An effect is selected by saving it as a preset. The light is always turned on too, even if the scene also has `on` = `false`. It can also be a range, with WLED's own syntax:
 
 value | selects
 --- | ---
