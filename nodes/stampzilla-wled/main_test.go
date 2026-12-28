@@ -128,6 +128,7 @@ func TestStateChangeBeforeReport(t *testing.T) {
 		{devices.State{"on": false}, false, 0, -1},
 		{devices.State{"preset": 3}, true, 0, 3},
 		{devices.State{"brightness": 1.0}, true, 255, -1},
+		{nil, true, 255, -1}, // let WLED report brightness 1
 		{devices.State{"brightness": 0.2, "preset": 3}, true, 51, 3},
 		{devices.State{"brightness": 1.0}, true, 255, -1},
 		{devices.State{"preset": 3}, true, 255, 3},
