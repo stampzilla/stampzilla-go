@@ -107,17 +107,24 @@ func start() (*node.Node, *wledConn) {
 	}()
 
 	n.OnRequestStateChange(func(state devices.State, _ *devices.Device) error {
-		payload := map[string]any{}
-		state.Bool("on", func(on bool) {
-			payload["on"] = on
-		})
-		state.Float("brightness", func(b float64) {
-			payload["bri"] = briFromFloat(b)
-		})
+		payload, err := buildPayload(state)
+		if err != nil {
+			return err
+		}
 		if len(payload) == 0 {
 			return nil
 		}
-		return w.send(baseCtx, payload)
+		if err := w.send(baseCtx, payload); err != nil {
+			return err
+		}
+		if _, ok := payload["ps"]; !ok {
+			return nil
+		}
+		// WLED reports which preset it selected. Storing the requested "1~5~" instead would make
+		// the node drop the next identical request as no change. Store on right away, so that a
+		// request to turn off before WLED has reported is not dropped for the same reason.
+		n.UpdateState(deviceID, devices.State{"on": payload["on"]})
+		return node.ErrSkipSync
 	})
 
 	ensureDevice(n)
@@ -137,7 +144,7 @@ func ensureDevice(n *node.Node) {
 		Name:   "WLED",
 		Online: false,
 		Traits: []string{"OnOff", "Brightness"},
-		State:  devices.State{"on": false, "brightness": 0.0},
+		State:  devices.State{"on": false, "brightness": 0.0, "preset": -1.0},
 	})
 }
 

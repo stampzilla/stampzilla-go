@@ -46,7 +46,7 @@ class StateWidgetClass extends React.Component {
 		  newVal = false;
 		}else if ( val.charAt(val.length-1) === '.') {
 			newVal = val;
-		}else if (!Number.isNaN(val) && !Number.isNaN(parseFloat(val))) {
+		}else if (!Number.isNaN(Number(val)) && !Number.isNaN(parseFloat(val))) {
 		  newVal = parseFloat(val, 10);
 		}else{
 			newVal = val;

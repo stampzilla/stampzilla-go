@@ -4,10 +4,15 @@ import (
 	"encoding/json"
 	"fmt"
 	"math"
+	"regexp"
+	"strconv"
 	"strings"
 
 	"github.com/stampzilla/stampzilla-go/v2/nodes/stampzilla-server/models/devices"
 )
+
+// maxPreset is the highest preset ID in WLED.
+const maxPreset = 250
 
 // wledMessage is the shape of JSON pushed by WLED over the WebSocket
 // (equivalent to GET /json/si — state + info objects).
@@ -15,6 +20,7 @@ type wledMessage struct {
 	State struct {
 		On  bool `json:"on"`
 		Bri int  `json:"bri"`
+		Ps  *int `json:"ps"`
 	} `json:"state"`
 }
 
@@ -64,8 +70,57 @@ func parseWLEDState(msg []byte) (devices.State, error) {
 	if err := json.Unmarshal(msg, &m); err != nil {
 		return nil, fmt.Errorf("wled: parseWLEDState: %w", err)
 	}
-	return devices.State{
+	state := devices.State{
 		"on":         m.State.On,
 		"brightness": float64(m.State.Bri) / 255.0,
-	}, nil
+	}
+	if m.State.Ps != nil {
+		// float64 since numbers in requests from the server are, and they are compared to this.
+		state["preset"] = float64(*m.State.Ps)
+	}
+	return state, nil
+}
+
+// presetCycle matches WLED's syntax to step through a range of presets: "1~5~" for the next,
+// "1~5~-" for the previous and "1~5r" for a random one.
+var presetCycle = regexp.MustCompile(`^\d{1,3}~\d{1,3}(~-?|r)$`)
+
+// parsePreset converts a requested preset to the value of WLED's "ps". It is a preset ID, as a
+// number or a string (what the scene editor in the UI saves), or a presetCycle.
+func parsePreset(v any) (any, error) {
+	switch v := v.(type) {
+	case float64:
+		if v == math.Trunc(v) && v >= 1 && v <= maxPreset {
+			return int(v), nil
+		}
+	case string:
+		if presetCycle.MatchString(v) {
+			return v, nil
+		}
+		if id, err := strconv.Atoi(v); err == nil && id >= 1 && id <= maxPreset {
+			return id, nil
+		}
+	}
+	return nil, fmt.Errorf("wled: invalid preset %v", v)
+}
+
+// buildPayload converts a requested state to a WLED state object. A preset also turns the light
+// on, since a preset can be saved in WLED without on and brightness.
+func buildPayload(state devices.State) (map[string]any, error) {
+	payload := map[string]any{}
+	if v, ok := state["preset"]; ok {
+		ps, err := parsePreset(v)
+		if err != nil {
+			return nil, err
+		}
+		payload["ps"] = ps
+		payload["on"] = true
+	}
+	state.Bool("on", func(on bool) {
+		payload["on"] = on
+	})
+	state.Float("brightness", func(b float64) {
+		payload["bri"] = briFromFloat(b)
+	})
+	return payload, nil
 }

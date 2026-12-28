@@ -20,6 +20,8 @@ type tunnel struct {
 	Address       string
 	Client        *knx.GroupTunnel
 	Groups        map[string]groupLink
+	buttons       map[string]string // group address to device id
+	presses       *presses
 	OnConnect     func()
 	OnDisconnect  func()
 	reconnect     bool
@@ -46,6 +48,8 @@ func newTunnel(node *node.Node) *tunnel {
 	return &tunnel{
 		Node:          node,
 		Groups:        make(map[string]groupLink),
+		buttons:       make(map[string]string),
+		presses:       newPresses(node.UpdateState),
 		reconnect:     true,
 		send:          make(chan sendCh),
 		receive:       make(chan cemi.GroupAddr),
@@ -277,7 +281,16 @@ func (tunnel *tunnel) triggerRead(ga string) {
 func (tunnel *tunnel) decodeKNX(msg knx.GroupEvent) error {
 	tunnel.RLock()
 	groupAddress, ok := tunnel.Groups[msg.Destination.String()]
+	buttonID, isButton := tunnel.buttons[msg.Destination.String()]
 	tunnel.RUnlock()
+
+	if isButton {
+		err := tunnel.handleButton(buttonID, msg)
+		if err != nil || !ok {
+			return err
+		}
+	}
+
 	if !ok {
 		return fmt.Errorf("no link was found for: %s", msg.Destination.String())
 	}
@@ -356,9 +369,34 @@ func (tunnel *tunnel) decodeKNX(msg knx.GroupEvent) error {
 	return nil
 }
 
+// handleButton queues a press for each write to the address of a button. Read requests and
+// responses are ignored since they are not caused by someone pressing the button.
+func (tunnel *tunnel) handleButton(id string, msg knx.GroupEvent) error {
+	if msg.Command != knx.GroupWrite {
+		return nil
+	}
+
+	var value dpt.DPT_1001
+	err := value.Unpack(msg.Data)
+	if err != nil {
+		return fmt.Errorf("failed to unpack button press: %w", err)
+	}
+
+	return tunnel.presses.Add(id, bool(value))
+}
+
 func (tunnel *tunnel) ClearAllLinks() {
 	tunnel.Lock()
 	tunnel.Groups = make(map[string]groupLink)
+	tunnel.buttons = make(map[string]string)
+	tunnel.Unlock()
+}
+
+// AddButton links a group address to a button. The address is not read on connect, since a
+// button has no value to read.
+func (tunnel *tunnel) AddButton(ga string, id string) {
+	tunnel.Lock()
+	tunnel.buttons[ga] = id
 	tunnel.Unlock()
 }
 

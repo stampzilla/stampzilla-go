@@ -13,6 +13,7 @@ type config struct {
 	Gateway gateway  `json:"gateway"`
 	Lights  lights   `json:"lights"`
 	Sensors []sensor `json:"sensors"`
+	Buttons []button `json:"buttons"`
 	sync.Mutex
 }
 
@@ -39,6 +40,12 @@ type light struct {
 	ControlBrightness string `json:"control_brightness"`
 	StateSwitch       string `json:"state_switch"`
 	StateBrightness   string `json:"state_brightness"`
+}
+
+// button is a push button that writes 1 (on side) or 0 (off side) to its group address on each press.
+type button struct {
+	ID      string `json:"id"`
+	Address string `json:"address"`
 }
 
 type sensor struct {
